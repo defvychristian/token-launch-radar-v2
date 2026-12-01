@@ -33,6 +33,11 @@
     if (v === null || v === undefined) return '—';
     return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
   }
+  /** A share (0..1) as a percentage, with no sign: token odds are a probability, not a change. */
+  function share(v) {
+    if (v === null || v === undefined) return '—';
+    return (v * 100).toFixed(1) + '%';
+  }
   function ageText(days) {
     if (days === null || days === undefined) return 'unknown';
     if (days < 30) return days + 'd';
@@ -56,19 +61,56 @@
     stat('Set aside', D.coverage.set_aside.length);
   $('model-ver').textContent = D.model_version;
   $('asof').textContent = D.as_of;
+  var vs = D.validation ? D.validation.split : null, vw = D.validation ? D.validation.walkforward : null;
   $('integrity').innerHTML =
     'Snapshot ' + esc(D.as_of) + ' &middot; <b>' + D.board_size + ' of ' + D.coverage.total +
     ' protocols ranked</b> &middot; model ' + esc(D.model_version) +
-    ' &middot; peer multiples from live-token records; no token or odds invented &middot; ' +
-    D.coverage.unaccounted + ' unaccounted for';
+    (vs ? ' &middot; fitted value, held-out error &times;' + vs.fitted.toFixed(2) + ' vs category &times;' + vs.category.toFixed(2) +
+    ' (' + vs.nTest + ' peers) &middot; walk-forward &times;' + vw.fitted.toFixed(2) : ' &middot; fitted value from live-token records') +
+    ' &middot; ' + D.coverage.unaccounted + ' unaccounted for';
   $('src').textContent = 'Source: ' + D.source + ' · floor $' + (D.floor_usd / 1e6).toLocaleString('en-US') + 'M TVL.';
   $('how-coverage').textContent =
     'Coverage: all ' + D.coverage.total + ' protocols in the snapshot sit in exactly one of four lanes — ' +
     D.coverage.lanes.map(function (l) { return l.name + ' (' + l.count + ')'; }).join(', ') +
     '. Nothing is silently dropped; the Coverage tab lists every protocol the board does not rank, with the reason from its own record.';
+
+  /* ---------------------------------------------------------- how: validation */
+
+  var valEl = $('validation');
+  if (valEl && D.validation && D.validation.multiSeed && D.fit && D.odds && D.odds_bands) {
+    var f = D.fit, o = D.odds, vs2 = D.validation.split, vw2 = D.validation.walkforward, vm2 = D.validation.multiSeed;
+    var vrow = function (label, s) {
+      return '<tr><td>' + label + '</td><td class="num">' + s.nTest + '</td><td class="num"><b>&times;' + s.fitted.toFixed(2) + '</b></td><td class="num">&times;' + s.category.toFixed(2) + '</td><td class="num">&times;' + s.market.toFixed(2) + '</td><td class="num">&times;' + s.placebo.toFixed(2) + '</td><td class="num">&times;' + s.dropped.toFixed(2) + '</td></tr>';
+    };
+    var bandRow = function (b) {
+      return '<tr><td>' + esc(b.label) + '</td><td class="num">' + b.n + '</td><td class="num">' + b.withToken + '</td><td class="num">' + (b.rate * 100).toFixed(1) + '%</td></tr>';
+    };
+    valEl.innerHTML =
+      '<h3 class="cov-h">How it was tested</h3>' +
+      '<p>Fitted on ' + f.nPeers + ' live-token peers: log market cap = ' + f.intercept.toFixed(3) + ' + ' + f.slope.toFixed(3) +
+      ' &times; log TVL + category effect (R&sup2; ' + f.rSquared.toFixed(2) + ', residual SD ' + f.residualSd.toFixed(2) + ' in log). ' +
+      'Held out on peers the fit never saw — the error is the median |log error|, as a multiple:</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>Split</th><th class="num">Test peers</th><th class="num">Fitted</th><th class="num">Category median</th><th class="num">Market median</th><th class="num">Placebo</th><th class="num">Growth+age as terms</th></tr></thead><tbody>' +
+      vrow('Hash split (FNV slug % 2)', vs2) + vrow('Walk-forward (by listing date, cut ' + (vw2.cutDate || '—') + ')', vw2) +
+      vrow('Median of 10 hash splits', vm2) +
+      '</tbody></table></div>' +
+      '<p>The placebo is a nonsense model: log market cap on a random feature from the slug hash alone, no size, no category. ' +
+      'It scores &times;' + vs2.placebo.toFixed(2) + ' on the hash split and &times;' + vm2.placebo.toFixed(2) + ' median over 10 splits, against &times;' + vs2.fitted.toFixed(2) + ' and &times;' + vm2.fitted.toFixed(2) + ' for the fitted model — it carries no signal. ' +
+      'It wins the small walk-forward split (48 peers) by luck; the fitted model beats both baselines on every split. ' +
+      'Growth and age as regression terms were tested and dropped — they did not improve the held-out error (&times;' + vs2.dropped.toFixed(2) + ' vs &times;' + vs2.fitted.toFixed(2) + ' on the hash split, &times;' + vm2.dropped.toFixed(2) + ' vs &times;' + vm2.fitted.toFixed(2) + ' median) and the growth term pointed the wrong way, scoring fast growers lower. ' +
+      'Growth and age still move the value, through the bounded multipliers above.</p>' +
+      '<h3 class="cov-h">Token odds — fitted, and the raw counts behind it</h3>' +
+      '<p>log-odds = ' + o.intercept.toFixed(3) + ' + ' + o.lnAge.toFixed(3) + ' &times; ln(1 + age/365) + ' + o.logTvl.toFixed(3) +
+      ' &times; log10 TVL, fitted on all ' + o.n + ' protocols. Held-out log-loss ' + o.logLossFitted.toFixed(3) + ' vs ' + o.logLossBase.toFixed(3) +
+      ' intercept-only. The empirical rates, by age and by size:</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>Age band</th><th class="num">Protocols</th><th class="num">With token</th><th class="num">Rate</th></tr></thead><tbody>' +
+      D.odds_bands.age.map(bandRow).join('') + '</tbody></table></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>TVL band</th><th class="num">Protocols</th><th class="num">With token</th><th class="num">Rate</th></tr></thead><tbody>' +
+      D.odds_bands.tvl.map(bandRow).join('') + '</tbody></table></div>';
+  }
   $('board-note').textContent =
-    'Rank 1 is the most valuable launch on the board. Implied value = TVL × peer multiple × growth × maturity. ' +
-    'A protocol is pre-token because its record shows no token, never because it has none.';
+    'Rank 1 is the most valuable launch on the board. Implied value = fitted value × growth × maturity, multiple clamped to 0.03–1.00. ' +
+    'Token odds are a record, not a forecast. A protocol is pre-token because its record shows no token, never because it has none.';
 
   /* ---------------------------------------------------------- filter options */
 
@@ -118,7 +160,7 @@
     countEl.textContent = list.length + ' of ' + D.rows.length + ' protocols' +
       (state.status === 'watchlist' ? ' · watchlist only' : state.status === 'early' ? ' · early finds only' : '');
     if (list.length === 0) {
-      rowsEl.innerHTML = '<tr><td colspan="8" class="empty">Nothing matches these filters.</td></tr>';
+      rowsEl.innerHTML = '<tr><td colspan="9" class="empty">Nothing matches these filters.</td></tr>';
       return;
     }
     rowsEl.innerHTML = list.map(function (r) {
@@ -133,6 +175,7 @@
         '<td class="num">' + money(r.tvl_usd) + '</td>' +
         '<td class="num ' + chgCls + '">' + pct(chg) + '</td>' +
         '<td class="num"><span class="val">' + money(r.implied_value_usd) + '</span><span class="bar"><i style="width:' + bar + '%"></i></span></td>' +
+        '<td class="num">' + share(r.token_odds) + '</td>' +
         '<td class="num">' + (isWatch(r) ? '<span class="tag watch">Watchlist</span>' : '') + '</td>' +
         '</tr>';
     }).join('');
@@ -159,7 +202,7 @@
     if (!r) return;
     selected = slug;
     var chg = r.change_7d;
-    var base = r.tvl_usd * r.peer_multiple;
+    var rr = r.rank_low === r.rank_high ? 'Rank ' + r.rank_low : 'Ranks ' + r.rank_low + '–' + r.rank_high;
     var steps = (r.farm_steps || []).map(function (s) {
       var p = stepParts(s);
       return '<li>' + esc(p.text) + (p.meta ? '<span class="meta">' + esc(p.meta) + '</span>' : '') + '</li>';
@@ -177,17 +220,22 @@
         '<div class="metric"><dt>TVL</dt><dd>' + money(r.tvl_usd) + '<small>' + moneyFull(r.tvl_usd) + '</small></dd></div>' +
         '<div class="metric"><dt>7-day change</dt><dd class="' + (chg === null ? '' : chg >= 0 ? 'up' : 'down') + '">' + pct(chg) + '<small>TVL, last 7 days</small></dd></div>' +
         '<div class="metric"><dt>Running, no token</dt><dd>' + ageText(r.age_days) + '<small>listed ' + esc(r.listed_at || 'unknown') + '</small></dd></div>' +
+        '<div class="metric"><dt>Token odds</dt><dd>' + share(r.token_odds) + '<small>share of protocols this age and size whose record shows a token</small></dd></div>' +
       '</dl>' +
       '<h3>How the value is built</h3>' +
       '<ul class="breakdown">' +
-        '<li><span class="k">TVL &times; peer multiple ' + r.peer_multiple.toFixed(3) + '×</span><span class="v">' + money(base) + '</span></li>' +
+        '<li><span class="k">Fitted value (log TVL + ' + esc(r.category || 'no category') + ' effect, ' + r.category_peers + ' peers)</span><span class="v">' + money(r.fitted_base_usd) + '</span></li>' +
         '<li><span class="k">Growth multiplier (' + pct(chg) + ')</span><span class="v">' + r.growth_multiplier.toFixed(3) + '×</span></li>' +
         '<li><span class="k">Maturity multiplier (' + ageText(r.age_days) + ')</span><span class="v">' + r.maturity_multiplier.toFixed(3) + '×</span></li>' +
+        '<li><span class="k">Effective multiple (implied &divide; TVL)</span><span class="v">' + r.peer_multiple.toFixed(3) + '×</span></li>' +
         '<li class="total"><span class="k">Implied value</span><span class="v">' + money(r.implied_value_usd) + '</span></li>' +
       '</ul>' +
-      '<p class="caveat">Peer multiple: the median market-cap / TVL of ' +
-        (r.peer_count >= 3 ? r.peer_count + ' live ' + esc(r.category || '') + ' protocols' : 'the whole live market') +
-        '. Same formula scores every row; no name is special-cased.</p>' +
+      '<p class="caveat">Fitted on ' + D.fit.nPeers + ' live-token peers: log market cap = ' +
+        D.fit.intercept.toFixed(3) + ' + ' + D.fit.slope.toFixed(3) + ' &times; log TVL + category effect. ' +
+        'The category effect here is ' + (r.category_effect >= 0 ? '+' : '') + r.category_effect.toFixed(2) +
+        ' in log value. ' + rr + ' at the held-out error factor. ' +
+        (r.peer_multiple <= 0.030001 || r.peer_multiple >= 0.999999 ? 'The multiple is clamped to 0.03–1.00× TVL, so the implied value sits at the clamp. ' : '') +
+        'Same formula scores every row; no name is special-cased.</p>' +
       '<h3>Farm plan — 6 steps</h3>' +
       '<ol class="steps">' + steps + '</ol>' +
       '<p class="caveat">A plan is a starting point, not advice. Confirm every step on the protocol\u2019s own pages before you move funds.</p>';
@@ -237,14 +285,16 @@
       '<p>' + esc(l.reason) + extra + shown + '</p></div>';
   }).join('');
   $('coverage-note').textContent =
-    'Wrapped, staked and bridged products are not a separate lane: each one is classified by the same record rules as everything else — its category, its versioned name, or the floor — and lands in the lane its record puts it in. ' +
-    'The above-the-floor lane is mostly bridges and liquid staking (Bridge 15, Canonical Bridge 8, Liquid Staking 18 of 63).';
+    'Every row is priced, not just explained. A pre-token row in the set-aside lane carries its fitted reference value and its token odds, from the same model that ranks the board. ' +
+    'An exchange or versioned row carries its market cap instead. Wrapped, staked and bridged products are not a separate lane: each one is classified by the same board rule as everything else.';
   $('cov-rows').innerHTML = cov.set_aside.map(function (p) {
     return '<tr>' +
       '<td><span class="name">' + esc(p.name) + '<small>' + esc(p.slug) + '</small></span></td>' +
       '<td><span class="tag">' + esc(p.category || '—') + '</span></td>' +
       '<td class="num">' + money(p.tvl_usd) + '</td>' +
-      '<td>' + esc(p.lane === 'above-floor' ? 'Above the floor' : 'Exchange & versioned') + '</td>' +
+      '<td class="num">' + money(p.reference_value_usd) + '</td>' +
+      '<td class="num">' + (p.token_odds > 0 ? share(p.token_odds) : '—') + '</td>' +
+      '<td>' + esc(p.lane === 'set-aside' ? 'Set aside' : 'Exchange & versioned') + '</td>' +
       '<td class="reason">' + esc(p.reason) + '</td>' +
       '</tr>';
   }).join('');

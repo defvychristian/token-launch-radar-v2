@@ -11,20 +11,28 @@ An entry to the [token-radar-01 bounty](https://make.fun/bounty/token-radar-01) 
 Token Radar ranks **pre-token protocols** by what their token would be worth if it launched at the same prices the market already pays for similar protocols that trade today:
 
 ```
-implied value = TVL × peer multiple × growth × maturity
+implied value = fitted value × growth × maturity (multiple clamped 0.03–1.00)
 ```
 
-- **Peer multiple** — the median market-cap / TVL of the live-token protocols in the same category (whole-market median when a category has fewer than 3 live peers), clamped to 0.03–1.00. Nothing is hardcoded by name.
+- **Fitted value** — a pooled regression fitted on the live-token peers at run time: log market cap on log TVL, plus a shrunk category effect (median residual, n/(n+3), at least 2 peers). Nothing is hardcoded by name.
 - **Growth** — the 7-day TVL change, clamped to −60%…+120%, moves the value by half its size.
 - **Maturity** — how long the protocol has run without a token: 0.6 + min(age, 3 years) / 3 years × 0.4. Age unknown counts as 1 year.
 
-The **watchlist** is the floor, never the ceiling: 40 protocols at or above $50M TVL that show no token and are not a wrapped, staked or bridged product of one that trades. The board adds every other rankable pre-token protocol below the floor — the early finds.
+The **watchlist** is the floor, never the ceiling: 40 protocols at or above $50M TVL that show no token and are not a wrapped, staked or bridged product of one that trades. The board adds every other protocol that passes the same rule, at any TVL — the early finds.
 
 Every row ships with a **farm plan**: 6 concrete steps to farm the protocol, each with its cost and time, built from the protocol's own family (lending, dex, yield, bridge, staking, trading, RWA, risk curator, insurance, chain, or general), chains, TVL tier, and age. A plan is a starting point, never advice.
 
 ## v2 — Coverage audit (29 Nov 2026)
 
 The snapshot holds **758 protocols** and v1 silently dropped 508 of them. v2 accounts for every one in four named lanes: **Ranked board 226** · **Live token 335** (top 24 shown) · **Exchange & versioned 134** (56 CEX + 78 versioned pools) · **Above the floor 63** (rankable pre-token protocols at or above the $50M floor, not on the watchlist). The dashboard's Coverage tab lists all 197 set-aside protocols with the reason from each record; the cover carries an integrity strip (snapshot date, "226 of 758 ranked", model, 0 unaccounted for). The ranking formula is untouched — the v2 board's rows are byte-identical to v1's. The Live view now also leaves out versioned pools (a version is a pool of another protocol), so it reconciles with the lanes.
+
+## v3 — Fitted model, token odds, held-out proof (1 Dec 2026)
+
+The value is now a **regression fitted on the snapshot's own live-token peers at run time**: log market cap on log TVL, plus a shrunk category effect (median residual, n/(n+3), at least 2 peers) — 128 peers, after one record with a negative market cap is dropped by the model's own rule. Growth and age still move the value, through the same bounded multipliers as before; fitted as regression terms they were tested and **dropped** (no held-out gain, and the growth term pointed the wrong way). **Token odds** come from a logistic fit on age and size over all 758 protocols — a record, never a forecast of whether or when a token issues.
+
+The board now holds **every protocol that passes the house's watchlist rule, at any TVL (198 rows)**: the 43 above-floor and 48 below-floor protocols that fail the rule are bridges, canonical bridges, liquid staking, restaked BTC and wrapped/staked names — the house's own rule keeps them out, and ranking them would put wrapped giants like WBTC at the top. The set-aside lane (91 protocols) is **priced, not just explained**: each row carries its fitted reference value and its token odds. The Coverage tab lists all 225 set-aside protocols with the reason from each record. Coverage still reconciles to 758 with 0 unaccounted: **Ranked 198** · **Live token 335** · **Exchange & versioned 134** · **Set aside 91**.
+
+Held-out validation is shown on the dashboard ("How it scores") and printed by `main.ts`: the fitted model beats the category-median and market-median baselines on a hash split (×3.27 vs ×4.01 / ×4.19, 69 peers), on a walk-forward split (×3.26 vs ×5.24 / ×5.29, 48 peers) and on the median of 10 hash splits (×3.47 vs ×4.86 / ×4.95). The placebo is a nonsense model — log market cap on a random slug-hash feature alone — scoring ×4.56 on the hash split and ×3.73 median over 10 splits; it wins the small walk-forward split (×2.95, 48 peers) by luck, as any model can on one small split.
 
 ## The dashboard
 

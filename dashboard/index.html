@@ -68,6 +68,7 @@
           <th class="num">TVL</th>
           <th class="num">7d</th>
           <th class="num">Implied value</th>
+          <th class="num">Token odds</th>
           <th></th>
         </tr>
       </thead>
@@ -80,7 +81,8 @@
 <section id="live" hidden>
   <p class="lede">These protocols already trade. The board never ranks them — it prices
   the pre-token ones <em>against</em> them. Each row shows the market's own
-  multiple: market cap per dollar of TVL, the peer multiple the model uses.</p>
+  multiple: market cap per dollar of TVL. The fitted model is trained on
+  these records — 128 of them carry a market cap and a TVL.</p>
   <div class="table-wrap">
     <table id="live-grid">
       <thead>
@@ -111,6 +113,8 @@
           <th>Protocol</th>
           <th>Category</th>
           <th class="num">TVL</th>
+          <th class="num">Reference value</th>
+          <th class="num">Token odds</th>
           <th>Lane</th>
           <th>Why it sits out</th>
         </tr>
@@ -126,21 +130,27 @@
   <p class="lede">The implied value is the entry's own claim, computed from the snapshot
   alone. It does not predict whether or when a token is issued.</p>
   <ol class="formula">
-    <li><strong>Peer multiple.</strong> For each category, the median market-cap /
-    TVL of the live-token protocols in that category (at least 3 peers, else the
-    whole market's median), clamped to 0.03–1.00.</li>
-    <li><strong>Base.</strong> TVL &times; peer multiple.</li>
+    <li><strong>Fitted value.</strong> A pooled regression, fitted on the
+    live-token peers at run time: log market cap on log TVL, plus a category
+    effect — the median residual of the category's peers, shrunk by n/(n+3),
+    at least 2 peers. One peer's wild ratio cannot move a whole category.</li>
     <li><strong>Growth.</strong> The 7-day TVL change, clamped to &minus;60%…+120%,
     moves the value by half its size: multiplier = 1 + growth &times; 0.5.</li>
     <li><strong>Maturity.</strong> How long the protocol has run with no token:
     0.6 + min(age, 1095 days) / 1095 &times; 0.4. Unknown age counts as 365 days.</li>
-    <li><strong>Implied value.</strong> Base &times; growth multiplier &times;
-    maturity multiplier. Rank 1 is the most valuable.</li>
+    <li><strong>Implied value.</strong> Fitted value &times; growth multiplier
+    &times; maturity multiplier, then the multiple (implied &divide; TVL) is
+    clamped to 0.03–1.00. Rank 1 is the most valuable.</li>
+    <li><strong>Token odds.</strong> A logistic regression on age and size,
+    fitted on the whole snapshot. The odds are a record — the share of
+    protocols with this age and size whose record shows a token — never a
+    forecast of whether or when a token is issued.</li>
   </ol>
+  <div id="validation"></div>
   <p>The watchlist is the floor, never the ceiling: 40 protocols at or above
   $50M TVL that record no token and are not a wrapped, staked or bridged
-  product of one that trades. The board adds every other rankable pre-token
-  protocol below the floor — the early finds. A protocol is called pre-token
+  product of one that trades. The board adds every other protocol that passes
+  the same rule, at any TVL — the early finds. A protocol is called pre-token
   because its record shows no token, never because it has none.</p>
   <p id="how-coverage"></p>
   <p class="src" id="src"></p>

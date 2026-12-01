@@ -4,7 +4,13 @@
 // `makefun init` so its root commit holds .makefun/freshness.json alone;
 // the v2 code (758 audit + lanes) is replayed here unchanged from the
 // previous repo, whose pre-make.fun root commit the submit gate refused
-// (freshness_missing). Ranking formula and outputs are identical to v2.
+// (freshness_missing).
+//
+// radar-3 (1 Dec 2026): the value model is a regression fitted on the
+// live-token peers at run time (log market cap on log TVL, shrunk category
+// effects), with token odds from a logistic fit and a held-out validation
+// shown on the dashboard; the board holds every protocol that passes the
+// house's watchlist rule, at any TVL, and the set-aside is priced.
 //
 // Reads the sealed snapshot (/input/snapshot.json, or --input <file|dir>),
 // scores every pre-token protocol with the model in lib/model.ts, and writes:
@@ -103,6 +109,7 @@ process.stdout.write(
     `token-radar: coverage ${radar.coverage.total} in 4 lanes — ` +
     radar.coverage.lanes.map((l) => `${l.id} ${l.count}`).join(', ') +
     `, ${radar.coverage.unaccounted} unaccounted\n` +
+    `token-radar: validation hash split fitted ×${radar.validation.split.fitted.toFixed(2)} vs category ×${radar.validation.split.category.toFixed(2)} vs market ×${radar.validation.split.market.toFixed(2)} (placebo ×${radar.validation.split.placebo.toFixed(2)}, dropped ×${radar.validation.split.dropped.toFixed(2)}); walk-forward ×${radar.validation.walkforward.fitted.toFixed(2)}; odds log-loss ${radar.odds.logLossFitted.toFixed(3)} vs base ${radar.odds.logLossBase.toFixed(3)}\n` +
     `token-radar: wrote board.json, data.js, dashboard/ (${dashboardFiles.length} files), ` +
     `screenshots/ (${shots.length} images) and dossier.json to ${outDir}\n`,
 );
