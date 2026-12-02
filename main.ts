@@ -6,11 +6,13 @@
 // previous repo, whose pre-make.fun root commit the submit gate refused
 // (freshness_missing).
 //
-// radar-3 (1 Dec 2026): the value model is a regression fitted on the
-// live-token peers at run time (log market cap on log TVL, shrunk category
-// effects), with token odds from a logistic fit and a held-out validation
-// shown on the dashboard; the board holds every protocol that passes the
-// house's watchlist rule, at any TVL, and the set-aside is priced.
+// radar-4 (2 Dec 2026): the board is back to the peer median, shrunk
+// toward the market median (radar-2's rule plus shrinkage) — the fitted
+// regression stays as a held-out benchmark the dashboard shows, and every
+// farm plan ends in a costed verdict (FARM / THIN / SKIP) with its
+// break-even share and net $/hour against a T-bill. The board holds every
+// protocol that passes the house's watchlist rule, at any TVL, and the
+// set-aside is priced by the same peer-median model.
 //
 // Reads the sealed snapshot (/input/snapshot.json, or --input <file|dir>),
 // scores every pre-token protocol with the model in lib/model.ts, and writes:
@@ -30,7 +32,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, coverageIssue, dataScript, parseSnapshot } from './lib/model.ts';
+import { boardIssue, buildRadar, clampedRows, coverageIssue, dataScript, parseSnapshot } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -63,6 +65,16 @@ const problem = boardIssue(board, snapshot);
 if (problem !== null) fail(`the model wrote a board the gate refuses: ${problem}`);
 const coverProblem = coverageIssue(radar.coverage, snapshot);
 if (coverProblem !== null) fail(`the coverage audit does not reconcile: ${coverProblem}`);
+// The v4 gate: no row's value may sit at the clamp. A top-10 row at the
+// clamp would mean the board's most visible values come from an arbitrary
+// bound, not from the row's peers — the exact failure v3 shipped.
+const clamped = clampedRows(board);
+const clampedTop10 = clamped.filter((r) => r.rank <= 10);
+if (clampedTop10.length > 0) {
+  fail(
+    `clamp gate: ${clampedTop10.length} top-10 row(s) sit at the clamp (${clampedTop10.map((r) => r.slug).join(', ')}); ${clamped.length} clamped in all`,
+  );
+}
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'board.json'), `${JSON.stringify({ rows: board, coverage: radar.coverage })}\n`);
@@ -103,13 +115,16 @@ writeFileSync(
   }),
 );
 
+const verdictCounts = { FARM: 0, THIN: 0, SKIP: 0 };
+for (const r of board) verdictCounts[r.verdict]++;
 process.stdout.write(
   `token-radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ` +
     `${board.length} rows (${radar.early_size} early finds, ${radar.live_size} live-token reference)\n` +
     `token-radar: coverage ${radar.coverage.total} in 4 lanes — ` +
     radar.coverage.lanes.map((l) => `${l.id} ${l.count}`).join(', ') +
     `, ${radar.coverage.unaccounted} unaccounted\n` +
-    `token-radar: validation hash split fitted ×${radar.validation.split.fitted.toFixed(2)} vs category ×${radar.validation.split.category.toFixed(2)} vs market ×${radar.validation.split.market.toFixed(2)} (placebo ×${radar.validation.split.placebo.toFixed(2)}, dropped ×${radar.validation.split.dropped.toFixed(2)}); walk-forward ×${radar.validation.walkforward.fitted.toFixed(2)}; odds log-loss ${radar.odds.logLossFitted.toFixed(3)} vs base ${radar.odds.logLossBase.toFixed(3)}\n` +
+    `token-radar: top 1 ${board[0]!.slug} $${board[0]!.implied_value_usd.toLocaleString('en-US')} (multiple ${board[0]!.model.peer_multiple}×, ${board[0]!.model.category_peers} peers); clamp hits ${clamped.length} in all, ${clampedTop10.length} in the top 10; verdicts FARM ${verdictCounts.FARM} / THIN ${verdictCounts.THIN} / SKIP ${verdictCounts.SKIP}\n` +
+    `token-radar: validation hash split shrunk ×${radar.validation.split.shrunk.toFixed(2)} vs category ×${radar.validation.split.category.toFixed(2)} vs market ×${radar.validation.split.market.toFixed(2)} (fitted benchmark ×${radar.validation.split.fitted.toFixed(2)}, placebo ×${radar.validation.split.placebo.toFixed(2)}); walk-forward shrunk ×${radar.validation.walkforward.shrunk.toFixed(2)}; LOO fitted ×${radar.validation.loo.fitted.toFixed(2)} vs shrunk ×${radar.validation.loo.shrunk.toFixed(2)} vs category ×${radar.validation.loo.category.toFixed(2)}; odds log-loss ${radar.odds.logLossFitted.toFixed(3)} vs base ${radar.odds.logLossBase.toFixed(3)}, Brier ${radar.odds.brierFitted.toFixed(3)} vs base ${radar.odds.brierBase.toFixed(3)}\n` +
     `token-radar: wrote board.json, data.js, dashboard/ (${dashboardFiles.length} files), ` +
     `screenshots/ (${shots.length} images) and dossier.json to ${outDir}\n`,
 );

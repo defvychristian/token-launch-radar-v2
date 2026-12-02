@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Token Radar — pre-token protocols ranked by implied value</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -44,6 +45,14 @@
       <option value="early">Early finds only</option>
     </select>
   </label>
+  <label class="field">Verdict
+    <select id="verdict">
+      <option value="">All verdicts</option>
+      <option value="FARM">FARM</option>
+      <option value="THIN">THIN</option>
+      <option value="SKIP">SKIP</option>
+    </select>
+  </label>
   <label class="field">Sort by
     <select id="sort">
       <option value="value">Implied value</option>
@@ -57,6 +66,7 @@
 
 <main id="board" tabindex="-1">
   <p class="count" id="count" aria-live="polite"></p>
+  <div id="toppick"></div>
   <div class="table-wrap">
     <table id="grid">
       <thead>
@@ -68,6 +78,7 @@
           <th class="num">TVL</th>
           <th class="num">7d</th>
           <th class="num">Implied value</th>
+          <th>Verdict</th>
           <th class="num">Token odds</th>
           <th></th>
         </tr>
@@ -81,8 +92,8 @@
 <section id="live" hidden>
   <p class="lede">These protocols already trade. The board never ranks them — it prices
   the pre-token ones <em>against</em> them. Each row shows the market's own
-  multiple: market cap per dollar of TVL. The fitted model is trained on
-  these records — 128 of them carry a market cap and a TVL.</p>
+  multiple: market cap per dollar of TVL. The fitted benchmark in How it scores
+  is trained on these records — 128 of them carry a market cap and a TVL.</p>
   <div class="table-wrap">
     <table id="live-grid">
       <thead>
@@ -130,21 +141,31 @@
   <p class="lede">The implied value is the entry's own claim, computed from the snapshot
   alone. It does not predict whether or when a token is issued.</p>
   <ol class="formula">
-    <li><strong>Fitted value.</strong> A pooled regression, fitted on the
-    live-token peers at run time: log market cap on log TVL, plus a category
-    effect — the median residual of the category's peers, shrunk by n/(n+3),
-    at least 2 peers. One peer's wild ratio cannot move a whole category.</li>
+    <li><strong>Peer multiple.</strong> The median market-cap / TVL of the
+    live-token peers in the protocol's own category, shrunk toward the whole
+    market's median (0.214&times;) with weight n/(n+3). A category with fewer
+    than 2 live peers falls back to the market median outright. One peer's
+    wild ratio cannot move a whole category.</li>
     <li><strong>Growth.</strong> The 7-day TVL change, clamped to &minus;60%…+120%,
     moves the value by half its size: multiplier = 1 + growth &times; 0.5.</li>
     <li><strong>Maturity.</strong> How long the protocol has run with no token:
     0.6 + min(age, 1095 days) / 1095 &times; 0.4. Unknown age counts as 365 days.</li>
-    <li><strong>Implied value.</strong> Fitted value &times; growth multiplier
-    &times; maturity multiplier, then the multiple (implied &divide; TVL) is
-    clamped to 0.03–1.00. Rank 1 is the most valuable.</li>
+    <li><strong>Implied value.</strong> TVL &times; peer multiple &times; growth
+    multiplier &times; maturity multiplier, then the multiple (implied
+    &divide; TVL) is clamped to 0.03–1.00. Rank 1 is the most valuable. No
+    row on this board sits at the clamp.</li>
     <li><strong>Token odds.</strong> A logistic regression on age and size,
     fitted on the whole snapshot. The odds are a record — the share of
     protocols with this age and size whose record shows a token — never a
     forecast of whether or when a token is issued.</li>
+    <li><strong>Farm verdict.</strong> Every row ends in FARM, THIN or SKIP,
+    from the cost of its own farm plan: gas for every step on the protocol's
+    chain plus the T-bill return the locked capital gives up, against the
+    implied value. The break-even share is the share of the implied value
+    one wallet must capture for the farm to pay; FARM pays even at a 0.001%
+    capture, THIN only at 0.01%, SKIP needs more than any plausible
+    single-wallet capture. The verdict is conditional on a launch happening —
+    the token odds do not enter the math.</li>
   </ol>
   <div id="validation"></div>
   <p>The watchlist is the floor, never the ceiling: 40 protocols at or above
